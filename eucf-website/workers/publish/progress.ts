@@ -89,6 +89,7 @@ export function deriveProgress(build: Build, rawLines: string[], now = Date.now(
         build.status === "queued"
           ? "Waiting for Cloudflare to start the build."
           : `Step ${result.completed + 1} of ${STEPS.length}: ${step}.`,
+      nextStep: result.completed === 1 ? "This is the longest step, usually a minute or two." : "",
     };
   }
 

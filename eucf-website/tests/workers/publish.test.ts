@@ -248,6 +248,22 @@ describe("build progress", () => {
     expect(fetchMock).toHaveBeenCalledTimes(3);
   });
 
+  it("makes one log request when Cloudflare says the log is complete", async () => {
+    mockApi({
+      logs: () =>
+        Response.json({
+          result: {
+            cursor: "WzAsMzM5XQ",
+            truncated: false,
+            lines: [[1798605784713, "Installing project dependencies: npm clean-install"]],
+          },
+        }),
+    });
+    const res = await call({ path: `/progress?build=${UUID}`, env: tracked });
+    expect(await res.text()).toContain("Step 2 of 5: Getting ready.");
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
   it("stops after ten log pages", async () => {
     let n = 0;
     mockApi({ logs: () => Response.json({ result: { cursor: `c${n++}`, lines: [[1, "x"]] } }) });

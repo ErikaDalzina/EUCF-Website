@@ -52,6 +52,43 @@ describe("checkpoints", () => {
   });
 });
 
+describe("a real Cloudflare build log", () => {
+  const installing = [
+    "Initializing build environment...",
+    "Success: Finished initializing build environment",
+    "Installing project dependencies: npm clean-install --progress=false",
+  ];
+  const finished = [
+    ...installing,
+    "Executing user build command: npm run build",
+    "> node --env-file-if-exists=.env.local --import tsx scripts/sync-airtable.ts",
+    READING,
+    "[sync-images] no new attachments — nothing to do.",
+    "[sync-airtable] 3 player(s) on more than one team.",
+    "[sync-airtable] wrote generated JSON — 10 titles, 149 players across 10 games, 6 officers, 1 sponsors, 4 stories, 6 about sections.",
+    "✓ Generating static pages using 1 worker (21/21) in 534ms",
+    "> echo [publish] pages built",
+    BUILT,
+    "Success: Build command completed",
+    "Success: Deploy command completed",
+    "✨ Success! Build completed.",
+  ];
+
+  it("stays on Getting ready, with a time hint, while packages install", () => {
+    const p = deriveProgress(build(), installing, NOW);
+    expect(p.summary).toBe("Step 2 of 5: Getting ready.");
+    expect(p.nextStep).toContain("longest step");
+  });
+
+  it("moves to the last step while deploying, then finishes with no warnings", () => {
+    expect(deriveProgress(build(), finished, NOW).summary).toBe("Step 5 of 5: Going live.");
+    expect(deriveProgress(stopped("success"), finished, NOW)).toMatchObject({
+      state: "success",
+      warnings: [],
+    });
+  });
+});
+
 describe("success", () => {
   it("completes every step, with no warnings on a clean build", () => {
     const p = deriveProgress(

@@ -76,7 +76,7 @@ export async function getLogLines(env: BuildsEnv, uuid: string): Promise<string[
         if (typeof message === "string") lines.push(...message.split(/\r?\n/));
       }
       const next = optionalString(result.cursor);
-      if (!entries.length || !next || next === cursor) break;
+      if (result.truncated === false || !entries.length || !next || next === cursor) break;
       cursor = next;
     }
   } catch (e) {
