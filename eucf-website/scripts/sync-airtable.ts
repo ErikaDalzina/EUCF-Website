@@ -35,6 +35,7 @@ if (!hasAirtableCreds()) {
 }
 
 async function main(): Promise<void> {
+  console.log("[sync-airtable] reading content from Airtable…");
   const [titles, teams, players, officers, sponsors, stories, about] = await Promise.all([
     fetchAll(TABLES.titles, VIEWS.titles),
     fetchAll(TABLES.teams, VIEWS.teams),

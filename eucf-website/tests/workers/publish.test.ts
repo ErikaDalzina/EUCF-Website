@@ -178,6 +178,127 @@ describe("publishing", () => {
   });
 });
 
+describe("build progress", () => {
+  const UUID = "11111111-2222-3333-4444-555555555555";
+  const tracked: Env = { ...env, CF_ACCOUNT_ID: "acct", BUILDS_API_TOKEN: "tok" };
+  const BUILD_URL = `https://api.cloudflare.com/client/v4/accounts/acct/builds/builds/${UUID}`;
+
+  function mockApi(opts: { build?: Response; logs?: (cursor: string | null) => Response } = {}) {
+    fetchMock.mockImplementation(async (input: string) => {
+      const url = new URL(input);
+      if (url.pathname.endsWith("/logs")) {
+        return opts.logs?.(url.searchParams.get("cursor")) ?? Response.json({ result: { lines: [] } });
+      }
+      return (
+        opts.build ??
+        Response.json({ result: { status: "running", created_on: new Date().toISOString() } })
+      );
+    });
+  }
+
+  it("redirects to the build it started", async () => {
+    fetchMock.mockResolvedValueOnce(Response.json({ result: { build_uuid: UUID } }));
+    const res = await call({ method: "POST", env: tracked });
+    expect(res.headers.get("location")).toBe(`/?build=${UUID}`);
+  });
+
+  it.each([
+    ["the hook returns no build ID", tracked, () => new Response(null, { status: 200 })],
+    ["the build ID is malformed", tracked, () => Response.json({ result: { build_uuid: "../x" } })],
+    ["no token is set", env, () => Response.json({ result: { build_uuid: UUID } })],
+  ])("falls back to the started banner when %s", async (_name, e, hook) => {
+    fetchMock.mockResolvedValueOnce(hook());
+    const res = await call({ method: "POST", env: e });
+    expect(res.headers.get("location")).toBe("/?status=started");
+  });
+
+  it("shows progress with a script allowed only by nonce", async () => {
+    mockApi();
+    const res = await call({ path: `/?build=${UUID}`, env: tracked });
+    const body = await res.text();
+    const nonce = /<script nonce="([^"]+)">/.exec(body)?.[1];
+    expect(nonce).toBeTruthy();
+    expect(res.headers.get("content-security-policy")).toContain(`script-src 'nonce-${nonce}'`);
+    expect(body).toContain("Step 2 of 5: Getting ready.");
+    expect(fetchMock).toHaveBeenCalledWith(
+      BUILD_URL,
+      expect.objectContaining({ headers: { Authorization: "Bearer tok" } })
+    );
+  });
+
+  it("returns only the progress markup from /progress", async () => {
+    mockApi();
+    const res = await call({ path: `/progress?build=${UUID}`, env: tracked });
+    const body = await res.text();
+    expect(res.status).toBe(200);
+    expect(body).toContain("<progress");
+    expect(body).not.toContain("<html");
+    expect(body).not.toContain("tok");
+  });
+
+  it("follows log pages until they run out", async () => {
+    mockApi({
+      logs: (cursor) =>
+        cursor
+          ? Response.json({ result: { cursor, lines: [[2, "[publish] pages built"]] } })
+          : Response.json({ result: { cursor: "c1", lines: [[1, "[sync-airtable] reading"]] } }),
+    });
+    const res = await call({ path: `/progress?build=${UUID}`, env: tracked });
+    expect(await res.text()).toContain("Step 5 of 5");
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+
+  it("stops after ten log pages", async () => {
+    let n = 0;
+    mockApi({ logs: () => Response.json({ result: { cursor: `c${n++}`, lines: [[1, "x"]] } }) });
+    await call({ path: `/progress?build=${UUID}`, env: tracked });
+    expect(n).toBe(10);
+  });
+
+  it("still shows the status when only the log is unavailable", async () => {
+    mockApi({ logs: () => new Response(null, { status: 500 }) });
+    const res = await call({ path: `/progress?build=${UUID}`, env: tracked });
+    expect(await res.text()).toContain("Step 2 of 5");
+  });
+
+  it("falls back to the started message when the token is rejected", async () => {
+    mockApi({ build: new Response(null, { status: 403 }) });
+    const res = await call({ path: `/?build=${UUID}`, env: tracked });
+    const body = await res.text();
+    expect(res.status).toBe(200);
+    expect(body).toContain("Build started");
+    expect(body).not.toContain("<script");
+  });
+
+  it("keeps polling through a temporary API error", async () => {
+    mockApi({ build: new Response(null, { status: 502 }) });
+    expect(await (await call({ path: `/?build=${UUID}`, env: tracked })).text()).toContain("<script");
+    mockApi({ build: new Response(null, { status: 502 }) });
+    expect((await call({ path: `/progress?build=${UUID}`, env: tracked })).status).toBe(503);
+  });
+
+  it.each(["/progress", "/progress?build=../../tokens", "/?build=<script>"])(
+    "rejects a bad build ID: %s",
+    async (path) => {
+      const res = await call({ path, env: tracked });
+      expect(res.status).toBe(400);
+      expect(fetchMock).not.toHaveBeenCalled();
+    }
+  );
+
+  it("requires an Access token for /progress", async () => {
+    const res = await call({ path: `/progress?build=${UUID}`, token: null, env: tracked });
+    expect(res.status).toBe(403);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("never starts a build from /progress", async () => {
+    const res = await call({ method: "POST", path: `/progress?build=${UUID}`, env: tracked });
+    expect(res.status).toBe(405);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
 describe("routing", () => {
   it("rejects other methods with an Allow header", async () => {
     const res = await call({ method: "PUT" });

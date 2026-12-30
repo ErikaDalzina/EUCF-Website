@@ -161,8 +161,8 @@ true, the build stops:
 
 **A failed build changes nothing.** The site that's currently live stays live,
 exactly as it is. There is no half-published state, and nothing to undo — fix
-the problem in Airtable and publish again. The reason is printed in the
-Cloudflare build log, prefixed with `content validation failed:`.
+the problem in Airtable and publish again. The publish page lists the reasons.
+They are also in the Cloudflare build log, prefixed with `content validation failed:`.
 
 Two of these deserve a note:
 
@@ -280,9 +280,10 @@ To publish:
    `publish.esportsatucf.com`.
 3. If it asks, enter your email and the one-time code it sends you. Only officers
    on the publish list can get in.
-4. Press **Publish now**. "Build started" means the request went through, not that
-   the build has finished.
-5. Wait a few minutes, then hard-refresh the site and check your change.
+4. Press **Publish now**. The page shows the build moving through five steps and
+   updates by itself. You can refresh or close it without affecting the build.
+5. Wait for **Your changes are live**, then refresh the site and check your change.
+   If it says **Publish failed**, the page tells you why and what to do next.
 
 A few things worth knowing:
 
@@ -290,13 +291,17 @@ A few things worth knowing:
   together. There's no way to publish one team and hold back another — stage
   edits so the base is always in a state you're happy to ship.
 - **The button disappears once a build starts**, so you can't set off a second one
-  by accident. If you really do need to publish twice, the **Publish again** link on
-  that page brings the button back. If nothing seems to be happening, work through
-  the section below rather than publishing repeatedly.
+  by accident. The **Publish again** link brings it back when the build has ended.
+- **Read any warning under "Your changes are live".** The build can succeed while
+  some photos fail to upload, and the page says so when that happens.
 - **Code changes publish separately.** Anything merged to the `main` branch
   rebuilds the site on its own; you don't need to publish for that.
 
 ## When a publish doesn't go through
+
+Start with what the publish page says. If you contact a developer, send them the
+**Build ID** and start time shown on the page; they can find that build and its log
+in the `eucf-website` Worker's build history.
 
 Work down this list in order — each step tells you which system to look at next.
 
@@ -307,23 +312,30 @@ If you do get past sign-in but the page only says "Forbidden" or "Publish page
 is not configured", the publish page's settings are wrong. This one needs a
 developer.
 
-**2. Did the page say "Publish failed"?**
+**2. Did the page say "Publish failed" straight away, with no steps?**
 Cloudflare rejected the request to start a build. The status number shown helps
 a developer; most likely the deploy hook was regenerated and the publish page
 still has the old one. This one needs a developer.
 
-**3. Page said "Build started", but no new build is in the Worker's build history?**
-Wait a minute and refresh the build history. If it still isn't there, this one
-needs a developer.
+**3. Page only says "Build started", with no steps?**
+The build was requested, but the page can't read its progress. Wait a few minutes
+and check the site. Publishing still works, but ask a developer to check the
+publish page's Cloudflare token; see
+[SETUP.md](SETUP.md#build-progress-token).
 
-**4. Did the deployment fail?**
-Open the build log and search for `content validation failed:`. If it's there,
-this is a **content problem, not a site problem** — the message names the table,
-the team, and usually the player. Fix it in Airtable and publish again. See
+If the page says **Lost connection**, refresh it. The build carries on either way.
+
+**4. Did one of the steps fail?**
+If the page says something in Airtable needs fixing, this is a **content problem,
+not a site problem** — the message names the table, the team, and usually the
+player. Fix it in Airtable and publish again. See
 [What fails the build](#what-fails-the-build-and-why-thats-safe).
 
-**Nothing was published, and the live site is untouched.** A failed build never
-takes the site down.
+For anything else, the page names the step that stopped. That one needs a developer.
+
+**The live site is untouched.** A failed build never takes the site down. The one
+case to double-check is a failure at the last step, **Going live**: look at the site
+before publishing again.
 
 **5. Build succeeded but your change isn't visible?**
 Hard-refresh the page first. Then confirm you edited the right record, and that
@@ -331,8 +343,8 @@ the field you changed is one the sync actually reads — see
 [Airtable field contract](#airtable-field-contract). A field the sync ignores
 will never appear on the site no matter how many times you publish.
 
-**6. Build log says `[sync-airtable] sync failed:`?**
-The build couldn't read Airtable — most likely the token in the Worker's build
+**6. Page says the build couldn't read Airtable?**
+The build log shows `[sync-airtable] sync failed:` — most likely the token in the Worker's build
 variables is missing, wrong, or expired, but a renamed table or an Airtable outage
 does it too. Rosters aren't stored in the repo, so rather than publish a site
 with every roster missing, the build stops and the previous deploy stays live.

@@ -63,7 +63,7 @@ write-scoped production credentials out of a system that runs on every pull requ
 | Bucket is **public-read, credential-write** | `assets.esportsatucf.com` serves read-only GETs of individual objects. The S3 API endpoint stays credential-only — no listing, no writes without the token. |
 | API token scoped to **one bucket**, no expiry | An expiring token fails *silently* — image sync errors don't fail the build, so the site would publish without new photos and nobody would notice. Rotation is tied to officer turnover instead. |
 | Secrets live in **Cloudflare build variables**, not GitHub | See above. Also halves the rotation surface. |
-| Publishing goes through an **Access-protected Worker**, not an Airtable script | Airtable's Run script action needs the paid Team plan. The Worker keeps the deploy hook URL as a secret instead of leaving it readable to anyone who can edit the base, and Access records who published. It fits Cloudflare's free tier: a publish is about three Worker requests, Access turns away anyone not signed in before the Worker runs, and the site Worker's static-asset traffic doesn't count toward the request limit. |
+| Publishing goes through an **Access-protected Worker**, not an Airtable script | Airtable's Run script action needs the paid Team plan. The Worker keeps the deploy hook URL as a secret instead of leaving it readable to anyone who can edit the base, and Access records who published. It fits Cloudflare's free tier: a publish is about 12 Worker requests per minute of build while the page is open, against 100,000 a day, Access turns away anyone not signed in before the Worker runs, and the site Worker's static-asset traffic doesn't count toward the request limit. |
 | No Tiered Cache, no Hotlink Protection | Content-hash keys with `immutable` headers already cache at the ceiling; misses cost one Class B op against a 10M/month free tier. Hotlink Protection can challenge legitimate image requests, and R2 egress is free. |
 
 > **The bucket is a public asset host.** Anything placed in it is world-readable. Never
@@ -280,10 +280,35 @@ disabled.** `wrangler.jsonc` turns both off. If either is ever re-enabled, the p
 reachable at an address Access doesn't cover. The Worker's own token check would still
 refuse those requests, but Access would no longer be screening them first.
 
+### Build progress token
+
+The publish page shows each build's progress by asking Cloudflare's Builds API. That needs
+a read-only token. Without one, publishing still works and the page only says "Build
+started".
+
+1. **My Profile → API Tokens → Create Custom Token**, limited to this account, with
+   read-only access to Workers builds. The API docs call this permission **Workers CI
+   Read**; the dashboard may label it differently. It has to be a token under **My
+   Profile**, because the Builds API rejects account-owned tokens.
+2. Store it: `npx wrangler secret put BUILDS_API_TOKEN -c workers/publish/wrangler.jsonc`
+3. Under **`eucf-publish` → Settings → Variables and Secrets**, add a plaintext variable
+   `CF_ACCOUNT_ID` with the account ID.
+
+The token belongs to the person who created it, so it stops working if they leave the
+Cloudflare account.
+
+The page works out the current step from lines the build prints: two in
+[`sync-airtable.ts`](../eucf-website/scripts/sync-airtable.ts) ("reading content" and
+"wrote generated JSON") and the `postbuild` script in `package.json`. If you reword one,
+update `MARKERS` in
+[`progress.ts`](../eucf-website/workers/publish/progress.ts) to match.
+
+### Updating the publish Worker
+
 The publish Worker isn't connected to Git. After changing its code, redeploy it with
 `npm run deploy:publish`.
 
-Failed deploy-hook calls and rejected Access tokens are logged; read them under the
+Failed deploy-hook calls, rejected Access tokens, and Builds API errors are logged; read them under the
 `eucf-publish` Worker's **Observability** tab.
 
 ### The `deploy` table
@@ -366,6 +391,11 @@ update `AIRTABLE_TOKEN` in the Worker's build variables, redeploy, revoke the ol
 Deploy Hooks**, then store the new URL by running this from `eucf-website/`:
 `npx wrangler secret put DEPLOY_HOOK_URL -c workers/publish/wrangler.jsonc`. Press
 **Publish now** once to confirm.
+
+**Build progress token** — create a new one as described in
+[Build progress token](#build-progress-token), store it, press **Publish now** once and
+check that the steps appear, then revoke the old one. Do this whenever the person who
+created it leaves the Cloudflare account.
 
 **Who can publish** — update the email list in the Access policy, and remove departed
 officers under **Zero Trust → Users** to free their seats on the 50-user free plan.
