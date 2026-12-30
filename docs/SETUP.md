@@ -286,10 +286,11 @@ The publish page shows each build's progress by asking Cloudflare's Builds API. 
 a read-only token. Without one, publishing still works and the page only says "Build
 started".
 
-1. **My Profile → API Tokens → Create Custom Token**, limited to this account, with
-   read-only access to Workers builds. The API docs call this permission **Workers CI
-   Read**; the dashboard may label it differently. It has to be a token under **My
-   Profile**, because the Builds API rejects account-owned tokens.
+1. **My Profile → API Tokens → Create Custom Token**, named `eucf-publish-read`, with no
+   expiration. Add an account policy that includes only the club's account, with
+   **Workers Builds Configuration → Read**. The API docs call this permission **Workers CI
+   Read**. It has to be a token under **My Profile**, because the Builds API rejects
+   account-owned tokens.
 2. Store it: `npx wrangler secret put BUILDS_API_TOKEN -c workers/publish/wrangler.jsonc`
 3. Under **`eucf-publish` → Settings → Variables and Secrets**, add a plaintext variable
    `CF_ACCOUNT_ID` with the account ID.
