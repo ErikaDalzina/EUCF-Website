@@ -62,7 +62,12 @@ const layout = (body: string) => `<!doctype html>
 <title>Publish esportsatucf.com</title>
 <style>
 body{font-family:system-ui,sans-serif;max-width:32rem;margin:4rem auto;padding:0 1rem;line-height:1.5}
-button{font:inherit;padding:.6rem 1.2rem;cursor:pointer}
+.btn{display:inline-block;box-sizing:border-box;font:inherit;font-weight:600;text-align:center;text-decoration:none;padding:.7rem 1.5rem;border:2px solid #000;border-radius:.5rem;background:#000;color:#fff;cursor:pointer;transition:background-color .3s,border-color .3s,color .3s}
+.btn.alt{background:none;color:#1c1c1c}
+.btn:hover{background:#8a7343;border-color:#8a7343;color:#fff}
+.btn:focus-visible{outline:2px solid #8a7343;outline-offset:2px}
+.actions{display:flex;flex-wrap:wrap;gap:.75rem;margin:1.5rem 0 .75rem}
+@media (max-width:30rem){.actions .btn{width:100%}}
 .ok{color:#15603a}
 .err{color:#a3261a}
 .warn{color:#7a4b00}
@@ -94,9 +99,9 @@ const page = (notice: string, started: boolean) =>
 ${
   started
     ? `<p>Check the site in a few minutes.</p>
-<p><a href="/">Publish again</a></p>`
+<div class="actions"><a class="btn alt" href="/">Publish again</a></div>`
     : `<p>Publishing rebuilds the site from whatever is in Airtable right now.</p>
-<form method="post"><button type="submit">Publish now</button></form>`
+<form method="post" class="actions"><button class="btn" type="submit">Publish now</button></form>`
 }`);
 
 const POLL_SCRIPT = `

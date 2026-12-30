@@ -190,10 +190,13 @@ export function renderProgress(p: Progress, build: Build, uuid: string, now = Da
 <dt>Started</dt><dd>${escapeHtml(startedAt(build.createdOn))}</dd>
 </dl>`
       : "";
-  const site =
-    p.state === "success"
-      ? `<p><a href="https://esportsatucf.com">Open esportsatucf.com</a>. If you still see the old version, refresh the page.</p>`
-      : "";
+  const live = p.state === "success";
+  const actions = finished
+    ? `<div class="actions">
+${live ? `<a class="btn" href="https://esportsatucf.com">View the live site</a>` : ""}
+<a class="btn alt" href="/">Publish again</a>
+</div>`
+    : "";
 
   return `<div data-done="${finished}" data-state="${p.state}" data-summary="${escapeHtml(p.summary)}">
 <progress max="${STEPS.length}" value="${p.completed}" aria-label="Build progress"></progress>
@@ -203,7 +206,7 @@ ${STEPS.map((label, i) => renderStep(label, i, p)).join("\n")}
 ${elapsed ? `<p class="note">${ended ? "Took" : "Running for"} ${elapsed}</p>` : ""}
 ${paragraph(p.reason)}${problems}${paragraph(p.siteStatus)}${paragraph(p.nextStep)}
 ${p.warnings.map((w) => `<p class="warn">${escapeHtml(w)}</p>`).join("\n")}
-${site}${details}
-${finished ? `<p><a href="/">Publish again</a></p>` : ""}
+${details}${actions}
+${live ? `<p class="note">Still seeing the old version? Refresh the site.</p>` : ""}
 </div>`;
 }
